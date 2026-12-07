@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>G1456: Harpoon Interferometer — Phase 2</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <!-- Mobile Touch Controls -->
+  <div id="touch-controls">
+    <div class="touch-left">
+      <button id="btn-left" aria-label="Move Left">◀</button>
+      <button id="btn-right" aria-label="Move Right">▶</button>
+    </div>
+    <div class="touch-right">
+      <button id="btn-slide" aria-label="Slide">▼</button>
+      <button id="btn-jump" aria-label="Jump">▲</button>
+    </div>
+  </div>
+
+  <script src="src/audio.js"></script>
+  <script src="src/phaser/gfx.js"></script>
+  <script src="src/phaser/gfx2.js"></script>
+  <script src="src/phaser/SpriteGenerator.js"></script>
+  <script src="src/phaser/InputManager.js"></script>
+  <script src="src/phaser/AnimationManager.js"></script>
+  <script src="src/phaser/CollisionManager.js"></script>
+  <script src="src/phaser/CameraController.js"></script>
+  <script src="src/phaser/ScoreManager.js"></script>
+  <script src="src/phaser/ObstacleManager.js"></script>
+  <script src="src/phaser/CollectibleManager.js"></script>
+  <script src="src/phaser/WindHazardManager.js"></script>
+  <script src="src/phaser/GuardianAI.js"></script>
+  <script src="src/phaser/puzzle/WaveSimulation.js"></script>
+  <script src="src/phaser/puzzle/WinchController.js"></script>
+  <script src="src/phaser/puzzle/PuzzleUI.js"></script>
+  <script src="src/phaser/puzzle/PuzzleManager.js"></script>
+  <script src="src/phaser/GameState.js"></script>
+  <script src="src/phaser/PlayerController.js"></script>
+  <script src="src/phaser/scenes/BootScene.js"></script>
+  <script src="src/phaser/scenes/MainMenuScene.js"></script>
+  <script src="src/phaser/scenes/LevelSelectScene.js"></script>
+  <script src="src/phaser/scenes/SettingsScene.js"></script>
+  <script src="src/phaser/scenes/HowToPlayScene.js"></script>
+  <script src="src/phaser/scenes/BaseTempleScene.js"></script>
+  <script src="src/phaser/scenes/Level1Scene.js"></script>
+  <script src="src/phaser/scenes/Level2Scene.js"></script>
+  <script src="src/phaser/scenes/GameOverScene.js"></script>
+  <script src="src/phaser/scenes/LevelCompleteScene.js"></script>
+  <script src="src/phaser/main.js"></script>
+</body>
+</html>

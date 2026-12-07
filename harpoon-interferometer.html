@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G1456: Harpoon Interferometer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #060d1a;
+      color: #e2e8f0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+    canvas {
+      display: block;
+      width: 960px;
+      height: 540px;
+      border-radius: 10px;
+      border: 2px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="960" height="540"></canvas>
+  <script>
+  (() => {
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const W = 960, H = 540;
+
+    // Tunable Constants
+    const CONFIG = {
+      lambda: 120,
+      baseAmp: 18,
+      cancelThreshold: 7.5,
+      holdDuration: 3.5,
+      fineMult: 0.25,
+      shiftSpeed: 210,
+      couplingFactor: 0.22,
+      tensionDecay: 0.28,
+      snapLockTime: 1.6,
+      windPush: 58,
+      maxDamage: 100
+    };
+
+    // State Variables
+    let level = 1;
+    let phase = 'menu'; // 'menu' | 'play' | 'pause' | 'win' | 'lose'
+    let time = 0;
+    let holdTimer = 0;
+    let score = 0;
+    let damage = 0;
+    let cables = 3;
+    let tension = 0;
+    let tensionLimit = 1.0;
+    let activeSplitter = 0;
+    let shakeTime = 0;
+    let loseReason = '';
+    let splitters = [];
+    let channels = [];
+    let tokens = [];
+    let particles = [];
+    let wind = { active: false, telegraph: false, timer: 0, dir: 1, interval: 8, teleTime: 1.5 };
+    let dragging = false;
+    const keys = {};
+
+    // Pre-rendered static backdrop
+    const bgCanvas = document.createElement('canvas');
+    bgCanvas.width = W; bgCanvas.height = H;
+    function buildStaticBackdrop() {
+      const b = bgCanvas.getContext('2d');
+      const sky = b.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#091529');
+      sky.addColorStop(0.6, '#132a4d');
+      sky.addColorStop(1, '#081224');
+      b.fillStyle = sky;
+      b.fillRect(0, 0, W, H);
+
+      // Moon
+      const halo = b.createRadialGradient(780, 95, 14, 780, 95, 58);
+      halo.addColorStop(0, 'rgba(254,249,195,0.35)');
+      halo.addColorStop(1, 'rgba(254,249,195,0)');
+      b.fillStyle = halo;
+      b.beginPath(); b.arc(780, 95, 58, 0, Math.PI * 2); b.fill();
+      b.fillStyle = '#fef9c3';
+      b.beginPath(); b.arc(780, 95, 22, 0, Math.PI * 2); b.fill();
+
+      // Ridgelines
+      b.fillStyle = 'rgba(15, 31, 58, 0.85)';
+      b.beginPath(); b.moveTo(0, H);
+      for (let x = 0; x <= W; x += 48) {
+        b.lineTo(x, 380 - Math.abs(Math.sin(x * 0.012)) * 90);
+      }
+      b.lineTo(W, H); b.closePath(); b.fill();
+
+      // Sky-Whale silhouette
+      b.fillStyle = 'rgba(56, 189, 248, 0.12)';
+      b.beginPath(); b.ellipse(240, 130, 95, 26, 0, 0, Math.PI * 2); b.fill();
+      b.beginPath(); b.moveTo(150, 130); b.lineTo(110, 108); b.lineTo(124, 130); b.lineTo(110, 152); b.closePath(); b.fill();
+    }
+    buildStaticBackdrop();
+
+    function initLevel(lvl) {
+      level = lvl;
+      time = 0;
+      holdTimer = 0;
+      damage = 0;
+      cables = lvl === 1 ? 3 : 3;
+      tension = 0;
+      tensionLimit = lvl === 1 ? 1.0 : 0.78;
+      activeSplitter = 0;
+      loseReason = '';
+      particles = [];
+
+      if (lvl === 1) {
+        channels = [{ y: 210, x1: 110, x2: 850, targetDL: 60, amp: 20, cancelled: false }];
+        splitters = [{ x: 250, minX: 180, maxX: 760, y: 275, locked: false, snapTimer: 0 }];
+        tokens = [{ x: 480, vx: 0, ledgeX: 380, ledgeW: 200, ledgeY: 445, r: 13, lost: false }];
+        wind = { active: false, telegraph: false, timer: 10, dir: 1, interval: 11, teleTime: 1.8 };
+      } else {
+        channels = [
+          { y: 155, x1: 110, x2: 850, targetDL: 60, amp: 20, cancelled: false },
+          { y: 285, x1: 110, x2: 850, targetDL: 180, amp: 20, cancelled: false }
+        ];
+        splitters = [
+          { x: 240, minX: 180, maxX: 760, y: 205, locked: false, snapTimer: 0 },
+          { x: 680, minX: 180, maxX: 760, y: 335, locked: false, snapTimer: 0 }
+        ];
+        tokens = [
+          { x: 220, vx: 0, ledgeX: 130, ledgeW: 180, ledgeY: 445, r: 13, lost: false },
+          { x: 740, vx: 0, ledgeX: 650, ledgeW: 180, ledgeY: 445, r: 13, lost: false }
+        ];
+        wind = { active: false, telegraph: false, timer: 4.5, dir: 1, interval: 6.0, teleTime: 1.35 };
+      }
+    }
+
+    function spawnParticles(x, y, color, n = 10) {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const s = 35 + Math.random() * 90;
+        particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5, max: 0.5, color });
+      }
+    }
+
+    // Input
+    window.addEventListener('keydown', (e) => {
+      keys[e.key] = true;
+      if (e.key === 'r' || e.key === 'R') { initLevel(level); phase = 'play'; return; }
+      if (e.key === 'Escape') {
+        if (phase === 'play') phase = 'pause';
+        else if (phase === 'pause') phase = 'play';
+        return;
+      }
+      if (phase === 'menu' && (e.key === ' ' || e.key === 'Enter')) { initLevel(1); phase = 'play'; return; }
+      if (phase === 'win' && (e.key === ' ' || e.key === 'Enter')) {
+        initLevel(level === 1 ? 2 : 1); phase = 'play'; return;
+      }
+      if (phase === 'lose' && (e.key === ' ' || e.key === 'Enter')) { initLevel(level); phase = 'play'; return; }
+      if (phase !== 'play') return;
+
+      if (e.key === 'q' || e.key === 'Q' || e.key === 'e' || e.key === 'E') {
+        activeSplitter = (activeSplitter + 1) % splitters.length;
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        const sp = splitters[activeSplitter];
+        if (sp && sp.snapTimer <= 0) sp.locked = !sp.locked;
+      }
+    });
+    window.addEventListener('keyup', (e) => { keys[e.key] = false; });
+
+    canvas.addEventListener('mousedown', (e) => {
+      const r = canvas.getBoundingClientRect();
+      const mx = ((e.clientX - r.left) * W) / r.width;
+      const my = ((e.clientY - r.top) * H) / r.height;
+      if (phase === 'menu') { initLevel(1); phase = 'play'; return; }
+      if (phase === 'win') { initLevel(level === 1 ? 2 : 1); phase = 'play'; return; }
+      if (phase === 'lose') { initLevel(level); phase = 'play'; return; }
+      if (phase !== 'play') return;
+
+      for (const t of tokens) {
+        if (!t.lost && Math.hypot(mx - t.x, my - (t.ledgeY - t.r)) < 26) {
+          const center = t.ledgeX + t.ledgeW / 2;
+          t.vx += (center > t.x ? 1 : -1) * 110;
+          spawnParticles(t.x, t.ledgeY - t.r, '#2ed573', 8);
+          return;
+        }
+      }
+      splitters.forEach((sp, i) => {
+        if (Math.abs(my - sp.y) < 24) { activeSplitter = i; dragging = true; }
+      });
+    });
+    canvas.addEventListener('mousemove', (e) => {
+      if (!dragging || phase !== 'play') return;
+      const r = canvas.getBoundingClientRect();
+      const mx = ((e.clientX - r.left) * W) / r.width;
+      const sp = splitters[activeSplitter];
+      if (sp && !sp.locked && sp.snapTimer <= 0) {
+        const dx = mx - sp.x;
+        sp.x = Math.max(sp.minX, Math.min(sp.maxX, mx));
+        tension += Math.abs(dx) * 0.004;
+      }
+    });
+    window.addEventListener('mouseup', () => { dragging = false; });
+
+    function update(dt) {
+      time += dt;
+      if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      if (phase !== 'play') return;
+
+      // Splitter movement
+      const sp = splitters[activeSplitter];
+      if (sp && sp.snapTimer > 0) sp.snapTimer = Math.max(0, sp.snapTimer - dt);
+      splitters.forEach((s) => { if (s.snapTimer > 0) s.snapTimer = Math.max(0, s.snapTimer - dt); });
+
+      if (sp && !sp.locked && sp.snapTimer <= 0) {
+        let dir = 0;
+        if (keys['a'] || keys['A'] || keys['ArrowLeft']) dir -= 1;
+        if (keys['d'] || keys['D'] || keys['ArrowRight']) dir += 1;
+        if (dir !== 0) {
+          const spd = CONFIG.shiftSpeed * (keys['Shift'] ? CONFIG.fineMult : 1);
+          const delta = dir * spd * dt;
+          sp.x = Math.max(sp.minX, Math.min(sp.maxX, sp.x + delta));
+          tension += Math.abs(delta) * 0.0035;
+          // Level 2 shared tether coupling
+          if (level === 2 && splitters.length > 1) {
+            const other = splitters[1 - activeSplitter];
+            if (!other.locked && other.snapTimer <= 0) {
+              other.x = Math.max(other.minX, Math.min(other.maxX, other.x - delta * CONFIG.couplingFactor));
+            }
+          }
+        }
+      }
+
+      tension = Math.max(0, tension - CONFIG.tensionDecay * dt);
+      if (tension >= tensionLimit) {
+        tension = 0;
+        cables--;
+        shakeTime = 0.3;
+        if (sp) { sp.snapTimer = CONFIG.snapLockTime; spawnParticles(sp.x, sp.y, '#ff6b6b', 16); }
+        if (cables <= 0) { loseReason = 'All winch cables snapped!'; phase = 'lose'; return; }
+      }
+
+      // Interference formula: amplitude = 2 * a * |cos(PI * dL / lambda)|
+      let allQuiet = true;
+      channels.forEach((ch, i) => {
+        const s = splitters[i];
+        const dL = (s.x - s.minX) * 0.45 - ch.targetDL + CONFIG.lambda / 2;
+        ch.amp = 2 * CONFIG.baseAmp * Math.abs(Math.cos((Math.PI * dL) / CONFIG.lambda));
+        ch.cancelled = s.snapTimer <= 0 && ch.amp < CONFIG.cancelThreshold;
+        if (!ch.cancelled) allQuiet = false;
+      });
+
+      if (allQuiet) {
+        holdTimer += dt;
+        score += 20 * dt;
+        if (holdTimer >= CONFIG.holdDuration) { phase = 'win'; return; }
+      } else {
+        holdTimer = Math.max(0, holdTimer - dt * 0.4);
+        damage += (level === 1 ? 3.5 : 6.0) * dt;
+        if (damage >= CONFIG.maxDamage) { loseReason = 'Destructive ripples overloaded the dock!'; phase = 'lose'; return; }
+      }
+
+      // Wind gusts
+      wind.timer -= dt;
+      if (!wind.telegraph && !wind.active && wind.timer <= 0) {
+        wind.telegraph = true; wind.timer = wind.teleTime; wind.dir = Math.random() < 0.5 ? -1 : 1;
+      } else if (wind.telegraph && wind.timer <= 0) {
+        wind.telegraph = false; wind.active = true; wind.timer = 2.2;
+        tension += 0.22;
+      } else if (wind.active && wind.timer <= 0) {
+        wind.active = false; wind.timer = wind.interval;
+      }
+
+      for (const t of tokens) {
+        if (t.lost) continue;
+        if (wind.active) t.vx += wind.dir * CONFIG.windPush * dt;
+        t.x += t.vx * dt;
+        t.vx *= Math.pow(0.2, dt);
+        if (t.x < t.ledgeX || t.x > t.ledgeX + t.ledgeW) {
+          t.lost = true;
+          loseReason = 'A lightweight token blew off an unguarded ledge!';
+          phase = 'lose';
+          return;
+        }
+      }
+    }
+
+    function render() {
+      ctx.save();
+      if (shakeTime > 0) ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
+      ctx.drawImage(bgCanvas, 0, 0);
+
+      if (phase === 'play' || phase === 'pause' || phase === 'win' || phase === 'lose') {
+        // Channels & Waves
+        channels.forEach((ch) => {
+          ctx.fillStyle = 'rgba(8, 16, 30, 0.8)';
+          ctx.strokeStyle = ch.cancelled ? '#2ed573' : '#38bdf8';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.roundRect(ch.x1, ch.y - 24, ch.x2 - ch.x1, 48, 8); ctx.fill(); ctx.stroke();
+
+          ctx.strokeStyle = ch.cancelled ? '#2ed573' : '#f6b93b';
+          ctx.lineWidth = ch.cancelled ? 2 : 3;
+          ctx.beginPath();
+          for (let x = 0; x <= ch.x2 - ch.x1 - 20; x += 6) {
+            const y = ch.y + Math.sin(x * 0.05 - time * 6) * (ch.amp * 0.55);
+            if (x === 0) ctx.moveTo(ch.x1 + 10 + x, y); else ctx.lineTo(ch.x1 + 10 + x, y);
+          }
+          ctx.stroke();
+
+          // Sensor glow
+          ctx.fillStyle = ch.cancelled ? '#2ed573' : '#ff6b6b';
+          ctx.beginPath(); ctx.arc(ch.x2 + 16, ch.y, 10, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // Winch-tether & splitters
+        splitters.forEach((sp, i) => {
+          const isAct = i === activeSplitter;
+          ctx.strokeStyle = sp.snapTimer > 0 ? '#ff6b6b' : tension > 0.7 ? '#f97316' : isAct ? '#f6b93b' : '#64748b';
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(sp.minX, sp.y); ctx.lineTo(sp.maxX, sp.y); ctx.stroke();
+
+          ctx.fillStyle = sp.snapTimer > 0 ? '#ff6b6b' : sp.locked ? '#2ed573' : '#38bdf8';
+          ctx.beginPath();
+          ctx.moveTo(sp.x, sp.y - 14); ctx.lineTo(sp.x + 14, sp.y); ctx.lineTo(sp.x, sp.y + 14); ctx.lineTo(sp.x - 14, sp.y);
+          ctx.closePath(); ctx.fill();
+        });
+
+        // Ledges & Tokens
+        tokens.forEach((t) => {
+          ctx.fillStyle = '#334155'; ctx.fillRect(t.ledgeX, t.ledgeY, t.ledgeW, 14);
+          if (!t.lost) {
+            const rock = wind.telegraph ? Math.sin(time * 22) * 3 : 0;
+            ctx.fillStyle = '#f6b93b';
+            ctx.beginPath(); ctx.arc(t.x + rock, t.ledgeY - t.r, t.r, 0, Math.PI * 2); ctx.fill();
+          }
+        });
+
+        // HUD
+        ctx.fillStyle = 'rgba(8,16,30,0.82)'; ctx.fillRect(0, 0, W, 48);
+        ctx.fillStyle = '#f6b93b'; ctx.font = 'bold 14px sans-serif';
+        ctx.fillText(`LEVEL ${level}   |   CABLES: ${cables}   |   SYNC: ${Math.round((holdTimer / CONFIG.holdDuration) * 100)}%`, 18, 30);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText(`TENSION: ${Math.round((tension / tensionLimit) * 100)}%   |   DAMAGE: ${Math.round(damage)}%`, 520, 30);
+        if (wind.telegraph || wind.active) {
+          ctx.fillStyle = wind.active ? '#ff9f43' : '#fde047';
+          ctx.fillText(wind.active ? `WIND GUST ${wind.dir > 0 ? '>>>' : '<<<'}` : 'WIND WARNING!', 820, 30);
+        }
+      }
+
+      // Particles
+      particles.forEach((p) => {
+        ctx.globalAlpha = Math.max(0, p.life / p.max);
+        ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.color ? 3 : 3, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
+      if (phase === 'menu') {
+        drawModal('HARPOON INTERFEROMETER', 'Shift wave-splitters to cancel ripples & guard tokens from wind.', 'Click or press SPACE to Start Level 1', '#f6b93b');
+      } else if (phase === 'pause') {
+        drawModal('PAUSED', 'Press ESC to Resume', 'Press R to Restart', '#38bdf8');
+      } else if (phase === 'win') {
+        drawModal(level === 1 ? 'LEVEL 1 COMPLETE!' : 'DOCKS STABILIZED!', `Score: ${Math.round(score)}`, level === 1 ? 'Click or SPACE for Level 2' : 'Click or SPACE to Play Again', '#2ed573');
+      } else if (phase === 'lose') {
+        drawModal('DOCK FAILURE', loseReason, 'Press R or Click to Retry', '#ff6b6b');
+      }
+      ctx.restore();
+    }
+
+    function drawModal(title, sub, hint, color) {
+      ctx.fillStyle = 'rgba(5,10,20,0.78)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#0f223d'; ctx.strokeStyle = color; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(W / 2 - 250, H / 2 - 105, 500, 210, 14); ctx.fill(); ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = color; ctx.font = 'bold 26px sans-serif'; ctx.fillText(title, W / 2, H / 2 - 42);
+      ctx.fillStyle = '#e2e8f0'; ctx.font = '14px sans-serif'; ctx.fillText(sub, W / 2, H / 2);
+      ctx.fillStyle = '#9ec5eb'; ctx.font = 'bold 14px sans-serif'; ctx.fillText(hint, W / 2, H / 2 + 58);
+      ctx.textAlign = 'left';
+    }
+
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>

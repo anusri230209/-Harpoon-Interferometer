@@ -1,0 +1,69 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 50% 20%, #162f52 0%, #091426 70%, #040912 100%);
+  overflow: hidden;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#game-container {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#game-container canvas {
+  border-radius: 12px;
+  border: 2px solid rgba(246, 185, 59, 0.35);
+  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.65);
+}
+
+#touch-controls {
+  display: none;
+  position: fixed;
+  bottom: 18px;
+  left: 18px;
+  right: 18px;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.touch-left, .touch-right {
+  display: flex;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+#touch-controls button {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 2px solid rgba(246, 185, 59, 0.6);
+  background: rgba(13, 28, 51, 0.78);
+  color: #f8fafc;
+  font-size: 20px;
+  font-weight: 700;
+  backdrop-filter: blur(4px);
+}
+
+#touch-controls button:active {
+  background: rgba(246, 185, 59, 0.45);
+  transform: scale(0.95);
+}
+
+@media (hover: none) and (pointer: coarse) {
+  #touch-controls {
+    display: flex;
+  }
+}
